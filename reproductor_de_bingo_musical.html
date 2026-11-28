@@ -1,0 +1,1594 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reproductor de Bingo Musical</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f6f8fc;
+      color: #1e293b;
+    }
+    .glass-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 4px 20px -4px rgba(15, 23, 42, 0.06);
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    .blur-secret {
+      filter: blur(12px);
+      user-select: none;
+    }
+    @keyframes pulseRing {
+      0% { box-shadow: 0 0 0 0 rgba(79, 123, 230, 0.45); }
+      70% { box-shadow: 0 0 0 12px rgba(79, 123, 230, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(79, 123, 230, 0); }
+    }
+    .playing-pulse {
+      animation: pulseRing 1.8s infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+
+  <!-- Top Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#4f7be6] to-[#3b5fc7] flex items-center justify-center text-white shadow-sm">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 leading-tight">Bingo Musical</h1>
+          <p class="text-xs text-slate-500">Consola de reproducción, tiempos de inicio e historial</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btn-export" type="button" class="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition">
+          Exportar JSON
+        </button>
+        <label class="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition cursor-pointer">
+          Importar JSON
+          <input id="input-import-json" type="file" accept=".json,application/json" class="hidden">
+        </label>
+        <button id="btn-reset-game" type="button" class="px-3 py-1.5 text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition">
+          Reiniciar partida
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-6">
+
+    <!-- Top Row: Live Player + History / Bingo Verifier -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+      <!-- Left: Live Player Deck (7 cols) -->
+      <section class="lg:col-span-7 glass-card rounded-2xl p-5 flex flex-col justify-between gap-5">
+        <!-- Status Bar -->
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span id="badge-status" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">
+              <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+              Listo para empezar
+            </span>
+            <span id="badge-source" class="hidden px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700"></span>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button id="btn-toggle-hide" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 text-slate-700 hover:bg-slate-50 transition flex items-center gap-1.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/>
+              </svg>
+              <span id="label-hide">Ocultar título</span>
+            </button>
+            <button id="btn-toggle-chime" type="button" title="Sonido al terminar el clip" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 text-slate-700 hover:bg-slate-50 transition">
+              Timbre: ON
+            </button>
+          </div>
+        </div>
+
+        <!-- Now Playing Card -->
+        <div class="rounded-2xl bg-gradient-to-br from-[#eef3ff] via-[#f7f9ff] to-[#fdfdfd] border border-[#dce6fc] p-5 text-center relative overflow-hidden">
+          <div id="now-order" class="text-xs font-bold uppercase tracking-widest text-[#4f7be6] mb-1">
+            Turno actual
+          </div>
+          <div id="now-secret-wrap" class="transition-all duration-200">
+            <h2 id="now-title" class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight break-words">
+              Presiona «Siguiente canción»
+            </h2>
+            <p id="now-artist" class="text-sm sm:text-base font-medium text-slate-600 mt-1">
+              Tienes 47 canciones precargadas del bingo
+            </p>
+          </div>
+          <button id="btn-reveal-temp" type="button" class="hidden mt-2 px-3 py-1 text-xs font-semibold bg-white/90 hover:bg-white text-[#4f7be6] border border-[#c7d7fb] rounded-full shadow-sm transition">
+            Revelar canción
+          </button>
+
+          <!-- Start Time & Timer Readout -->
+          <div class="mt-4 flex flex-wrap items-center justify-center gap-3 text-xs font-semibold">
+            <span class="px-3 py-1 rounded-full bg-white border border-slate-200 text-slate-700">
+              Inicio fijado: <span id="now-start-time" class="text-[#4f7be6] font-bold">0:00</span>
+            </span>
+            <span class="px-3 py-1 rounded-full bg-white border border-slate-200 text-slate-700">
+              Tiempo en clip: <span id="now-clip-elapsed" class="font-mono font-bold text-slate-900">00:00</span>
+              <span id="now-clip-limit" class="text-slate-400"></span>
+            </span>
+          </div>
+
+          <!-- Local Audio Scrubber (shown when local audio is attached) -->
+          <div id="local-audio-controls" class="hidden mt-4 pt-4 border-t border-[#dce6fc] space-y-2.5 text-left">
+            <div class="flex items-center gap-3">
+              <span id="audio-cur-time" class="text-xs font-mono text-slate-600 w-10 text-right">0:00</span>
+              <input id="audio-scrubber" type="range" min="0" max="100" value="0" step="0.1" class="flex-1 accent-[#4f7be6] cursor-pointer">
+              <span id="audio-dur-time" class="text-xs font-mono text-slate-600 w-10">0:00</span>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span id="audio-file-name" class="text-xs text-slate-500 truncate max-w-xs"></span>
+              <button id="btn-capture-start" type="button" class="px-2.5 py-1 text-xs font-semibold text-[#4f7be6] bg-white hover:bg-blue-50 border border-[#c7d7fb] rounded-lg transition">
+                Fijar segundo actual como inicio
+              </button>
+            </div>
+          </div>
+
+          <!-- YouTube Container (shown when YouTube URL is attached) -->
+          <div id="yt-embed-wrap" class="hidden mt-4 pt-4 border-t border-[#dce6fc] space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="inline-flex rounded-lg bg-white border border-slate-200 p-0.5">
+                <button id="yt-mode-tab" type="button" class="px-2.5 py-1 rounded-md font-semibold bg-rose-600 text-white transition">
+                  Pestaña YouTube (sin Error 153)
+                </button>
+                <button id="yt-mode-embed" type="button" class="px-2.5 py-1 rounded-md font-semibold text-slate-600 hover:text-slate-900 transition">
+                  Incrustado
+                </button>
+              </div>
+              <a id="yt-direct-link" href="https://www.youtube.com" target="bingo_yt_player" rel="noopener" class="px-3 py-1 rounded-lg font-bold text-white bg-rose-600 hover:bg-rose-700 transition inline-flex items-center gap-1.5">
+                Abrir en YouTube ↗
+              </a>
+            </div>
+            <p id="yt-tab-hint" class="text-xs text-slate-500">
+              Se abre en una sola pestaña reutilizable de YouTube justo en el segundo configurado, evitando el Error 153 y bloqueos de inserción.
+            </p>
+            <div id="yt-frame-box" class="hidden relative w-full aspect-video max-h-56 mx-auto rounded-xl overflow-hidden bg-slate-900">
+              <iframe id="yt-iframe" class="w-full h-full" src="about:blank" title="Reproductor de YouTube" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+              <div id="yt-cover-overlay" class="hidden absolute inset-0 bg-slate-900/95 flex flex-col items-center justify-center text-white p-4">
+                <svg class="w-10 h-10 text-[#6e95f5] mb-2" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z"/>
+                </svg>
+                <p class="text-sm font-bold">Video oculto (Modo Pantalla)</p>
+                <p class="text-xs text-slate-300 mt-1">El audio sigue sonando</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Hidden native audio element -->
+        <audio id="audio-player" preload="metadata"></audio>
+
+        <!-- Primary Playback Controls -->
+        <div class="flex flex-wrap items-center justify-center gap-3">
+          <button id="btn-restart-cue" type="button" class="px-4 py-2.5 rounded-xl font-semibold text-sm text-slate-700 bg-slate-100 hover:bg-slate-200 transition flex items-center gap-2" title="Volver al tiempo de inicio (R)">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+            </svg>
+            Desde inicio
+          </button>
+
+          <button id="btn-play-pause" type="button" class="px-6 py-3 rounded-xl font-bold text-sm text-white bg-slate-800 hover:bg-slate-900 transition flex items-center gap-2 shadow-sm" title="Reproducir o pausar (Espacio)">
+            <svg id="icon-play" class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M8 5v14l11-7z"/>
+            </svg>
+            <svg id="icon-pause" class="w-5 h-5 hidden" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
+            </svg>
+            <span id="label-play-pause">Reproducir</span>
+          </button>
+
+          <button id="btn-next-song" type="button" class="px-6 py-3 rounded-xl font-bold text-sm text-white bg-[#4f7be6] hover:bg-[#3d66cc] transition flex items-center gap-2 shadow-md" title="Sortear y pasar a la siguiente canción (→)">
+            Siguiente canción
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7"/>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Settings Bar: Order Mode & Clip Duration -->
+        <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div class="flex items-center gap-2">
+            <span class="font-semibold text-slate-500">Orden:</span>
+            <div class="inline-flex rounded-lg bg-slate-100 p-0.5">
+              <button id="mode-random" type="button" class="px-3 py-1 rounded-md font-semibold bg-white text-[#4f7be6] shadow-sm transition">
+                Aleatorio
+              </button>
+              <button id="mode-sequential" type="button" class="px-3 py-1 rounded-md font-semibold text-slate-600 hover:text-slate-900 transition">
+                En orden
+              </button>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <label for="select-clip-duration" class="font-semibold text-slate-500">Duración del fragmento:</label>
+            <select id="select-clip-duration" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#4f7be6]">
+              <option value="0">Sin límite</option>
+              <option value="15">15 segundos</option>
+              <option value="25" selected>25 segundos</option>
+              <option value="35">35 segundos</option>
+              <option value="45">45 segundos</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Played History & Bingo Verifier (5 cols) -->
+      <section class="lg:col-span-5 glass-card rounded-2xl p-5 flex flex-col h-[520px] lg:h-auto lg:max-h-[560px]">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-base font-extrabold text-slate-900">Registro de reproducidas</h2>
+            <p class="text-xs text-slate-500">Se guarda automáticamente cada canción que sale</p>
+          </div>
+          <div class="flex items-center gap-1.5 text-xs font-bold">
+            <span id="stat-played" class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">0 salidas</span>
+            <span id="stat-remaining" class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">47 faltan</span>
+          </div>
+        </div>
+
+        <!-- Quick Bingo Verifier -->
+        <div class="mb-3">
+          <div class="relative">
+            <input id="input-verify-bingo" type="text" placeholder="Verificar ¡BINGO!: busca una canción..." class="w-full pl-9 pr-8 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 transition">
+            <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+            </svg>
+            <button id="btn-clear-verify" type="button" class="hidden absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 text-sm font-bold px-1">×</button>
+          </div>
+          <div id="verify-results" class="hidden mt-2 max-h-40 overflow-y-auto custom-scroll rounded-xl border border-slate-200 bg-white divide-y divide-slate-100 shadow-sm"></div>
+        </div>
+
+        <!-- Chronological History List -->
+        <div id="history-list" class="flex-1 overflow-y-auto custom-scroll space-y-2 pr-1">
+          <!-- Populated dynamically -->
+        </div>
+      </section>
+    </div>
+
+    <!-- Bottom Section: Playlist & Start Times Editor -->
+    <section class="glass-card rounded-2xl p-5 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Lista de canciones y tiempos de inicio</h2>
+          <p class="text-xs text-slate-500">Configura el segundo exacto donde parte cada tema, adjunta archivos MP3 o pega enlaces de YouTube.</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="px-3.5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition cursor-pointer flex items-center gap-1.5 shadow-sm">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+            </svg>
+            Cargar MP3s
+            <input id="input-bulk-mp3" type="file" accept="audio/*" multiple class="hidden">
+          </label>
+          <button id="btn-open-bulk-modal" type="button" class="px-3.5 py-2 text-xs font-bold text-[#4f7be6] bg-[#eef3ff] hover:bg-[#dfe9fe] rounded-xl transition">
+            + Pegar lista
+          </button>
+          <button id="btn-restore-bingo" type="button" class="px-3 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition">
+            Cargar 47 del bingo
+          </button>
+        </div>
+      </div>
+
+      <!-- Quick Add Single Song Form -->
+      <form id="form-add-song" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+        <input id="add-title" type="text" required placeholder="Título de la canción *" class="sm:col-span-3 px-3 py-2 text-sm rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#4f7be6]">
+        <input id="add-artist" type="text" placeholder="Artista (opcional)" class="sm:col-span-3 px-3 py-2 text-sm rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#4f7be6]">
+        <input id="add-start" type="text" value="0:00" placeholder="Inicio (ej. 0:45)" class="sm:col-span-2 px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#4f7be6]">
+        <input id="add-yt" type="text" placeholder="Link YouTube (opcional)" class="sm:col-span-2 px-3 py-2 text-sm rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#4f7be6]">
+        <button type="submit" class="sm:col-span-2 px-4 py-2 text-sm font-bold text-white bg-[#4f7be6] hover:bg-[#3d66cc] rounded-lg transition">
+          + Agregar
+        </button>
+      </form>
+
+      <!-- Filter & Search Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-semibold">
+          <button id="filter-all" type="button" class="px-3 py-1.5 rounded-lg bg-white text-slate-900 shadow-sm transition">Todas</button>
+          <button id="filter-pending" type="button" class="px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition">Pendientes</button>
+          <button id="filter-played" type="button" class="px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition">Reproducidas</button>
+        </div>
+        <input id="input-search-list" type="text" placeholder="Filtrar lista por canción o artista..." class="w-full sm:w-64 px-3 py-1.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#4f7be6]">
+      </div>
+
+      <!-- Song Table -->
+      <div class="overflow-x-auto rounded-xl border border-slate-200">
+        <table class="w-full text-left border-collapse text-sm">
+          <thead>
+            <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-500">
+              <th class="py-2.5 px-3 w-12 text-center">#</th>
+              <th class="py-2.5 px-3">Canción y Artista</th>
+              <th class="py-2.5 px-3 w-36">Inicio (mm:ss)</th>
+              <th class="py-2.5 px-3 w-64">Audio / YouTube</th>
+              <th class="py-2.5 px-3 w-28 text-center">Estado</th>
+              <th class="py-2.5 px-3 w-28 text-right">Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="songs-tbody" class="divide-y divide-slate-100 bg-white">
+            <!-- Populated dynamically -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Bulk Paste Modal -->
+  <div id="modal-bulk" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-5 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-extrabold text-slate-900">Pegar lista de canciones</h3>
+        <button id="btn-close-bulk" type="button" class="text-slate-400 hover:text-slate-700 text-xl font-bold px-2">×</button>
+      </div>
+      <p class="text-xs text-slate-600 leading-relaxed">
+        Escribe o pega una canción por línea. Puedes incluir el tiempo de inicio y el link de YouTube separados por <code class="px-1 py-0.5 bg-slate-100 rounded">|</code>:<br>
+        <span class="font-mono text-slate-500">Bailando solo - Los Bunkers | 0:52 | https://youtu.be/...</span>
+      </p>
+      <textarea id="textarea-bulk" rows="7" placeholder="Gasolina - Daddy Yankee | 0:30&#10;Bohemian Rhapsody - Queen | 4:08&#10;Take on Me - a-ha | 0:54" class="w-full p-3 text-sm font-mono rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#4f7be6]"></textarea>
+      <div class="flex items-center justify-between gap-2">
+        <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+          <input id="check-replace-list" type="checkbox" class="rounded accent-[#4f7be6]">
+          Reemplazar la lista actual
+        </label>
+        <div class="flex gap-2">
+          <button id="btn-cancel-bulk" type="button" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl">Cancelar</button>
+          <button id="btn-confirm-bulk" type="button" class="px-4 py-2 text-xs font-bold text-white bg-[#4f7be6] hover:bg-[#3d66cc] rounded-xl">Agregar canciones</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal (replaces confirm()) -->
+  <div id="modal-confirm" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl space-y-4">
+      <h3 id="confirm-title" class="text-base font-extrabold text-slate-900">¿Confirmar acción?</h3>
+      <p id="confirm-body" class="text-sm text-slate-600"></p>
+      <div class="flex justify-end gap-2">
+        <button id="btn-confirm-no" type="button" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl">Cancelar</button>
+        <button id="btn-confirm-yes" type="button" class="px-4 py-2 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-xl">Sí, continuar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-semibold shadow-lg transition-all"></div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'bingo_musical_player_v1';
+
+      const DEFAULT_BINGO_SONGS = [
+        { title: 'Bailando solo', artist: 'Los Bunkers' },
+        { title: 'Dónde están los hombres', artist: 'Pimpinela' },
+        { title: 'Equilibrio espiritual', artist: '31 Minutos' },
+        { title: 'Que no me quería', artist: 'Los Vásquez' },
+        { title: 'Gasolina', artist: 'Daddy Yankee' },
+        { title: 'Paramar', artist: 'Los Prisioneros' },
+        { title: 'Amárrame', artist: 'Mon Laferte' },
+        { title: 'Me enamora', artist: 'Juanes' },
+        { title: 'Golden', artist: 'Huntrix' },
+        { title: 'Me mareo', artist: 'Kid Voodoo' },
+        { title: 'Estrechez de corazón', artist: 'Los Prisioneros' },
+        { title: 'Accidentally in Love', artist: '' },
+        { title: 'Enemies', artist: 'Imagine Dragons' },
+        { title: 'Soy feo pero rico', artist: 'La Combo Tortuga' },
+        { title: 'I Need a Hero', artist: '' },
+        { title: 'Living la vida loca', artist: 'Marc Anthony' },
+        { title: 'Ahora te puedes marchar', artist: 'Luis Miguel' },
+        { title: 'Amor prohibido', artist: 'Selena' },
+        { title: 'Vivir así es morir de amor', artist: 'Camilo Sesto' },
+        { title: 'Enséñame a bailar', artist: 'Bad Bunny' },
+        { title: 'Should I Stay or Should I Go', artist: 'The Clash' },
+        { title: 'Bad', artist: 'Michael Jackson' },
+        { title: 'Mi buen amor', artist: 'Mon Laferte' },
+        { title: 'Thriller', artist: 'Michael Jackson' },
+        { title: 'Remember the Time', artist: 'Michael Jackson' },
+        { title: 'La leyenda del hada y el mago', artist: 'Rata Blanca' },
+        { title: 'Fiesta pagana', artist: 'Mägo de Oz' },
+        { title: "I Can't Stop Me", artist: 'Twice' },
+        { title: 'Telephone', artist: 'Lady Gaga' },
+        { title: 'Bad Romance', artist: 'Lady Gaga' },
+        { title: 'Poker Face', artist: 'Lady Gaga' },
+        { title: 'Lo que pasó pasó', artist: 'Daddy Yankee' },
+        { title: 'Bella y sensual', artist: 'Romeo Santos' },
+        { title: 'Yumetourou', artist: 'Radwimps (Your Name)' },
+        { title: 'Fly Me to the Moon', artist: 'Frank Sinatra' },
+        { title: 'The Final Countdown', artist: 'Europe' },
+        { title: 'We Will Rock You', artist: 'Queen' },
+        { title: "Don't Stop Me Now", artist: 'Queen' },
+        { title: 'Bohemian Rhapsody', artist: 'Queen' },
+        { title: 'Take on Me', artist: 'a-ha' },
+        { title: 'Never Gonna Give You Up', artist: '' },
+        { title: 'Espresso', artist: 'Sabrina Carpenter' },
+        { title: 'Rin raja', artist: '31 Minutos' },
+        { title: 'Medallita', artist: 'Chico Trujillo' },
+        { title: 'Callejero', artist: 'Juanafé' },
+        { title: 'Life Is a Highway', artist: 'Cars' },
+        { title: 'Buen soldado', artist: 'Francisca Valenzuela' }
+      ];
+
+      // In-memory runtime audio URLs (not serializable to localStorage)
+      const localAudioMap = new Map(); // id -> { url, name }
+
+      let state = {
+        songs: [],
+        history: [], // array of { songId, order, timestamp }
+        currentSongId: null,
+        isPlaying: false,
+        playMode: 'random', // 'random' | 'sequential'
+        ytMode: 'tab', // 'tab' (avoids Error 153) | 'embed'
+        clipDuration: 25, // seconds, 0 = unlimited
+        hideTitle: false,
+        tempRevealed: false,
+        chimeEnabled: true,
+        filter: 'all', // 'all' | 'pending' | 'played'
+        searchQuery: '',
+        verifyQuery: ''
+      };
+
+      let clipTimerInterval = null;
+      let clipElapsedSec = 0;
+      let pendingConfirmCallback = null;
+      let toastTimeout = null;
+
+      // DOM References
+      const audioEl = document.getElementById('audio-player');
+      const badgeStatus = document.getElementById('badge-status');
+      const badgeSource = document.getElementById('badge-source');
+      const nowOrder = document.getElementById('now-order');
+      const nowSecretWrap = document.getElementById('now-secret-wrap');
+      const nowTitle = document.getElementById('now-title');
+      const nowArtist = document.getElementById('now-artist');
+      const btnRevealTemp = document.getElementById('btn-reveal-temp');
+      const nowStartTime = document.getElementById('now-start-time');
+      const nowClipElapsed = document.getElementById('now-clip-elapsed');
+      const nowClipLimit = document.getElementById('now-clip-limit');
+      const localAudioControls = document.getElementById('local-audio-controls');
+      const audioScrubber = document.getElementById('audio-scrubber');
+      const audioCurTime = document.getElementById('audio-cur-time');
+      const audioDurTime = document.getElementById('audio-dur-time');
+      const audioFileName = document.getElementById('audio-file-name');
+      const btnCaptureStart = document.getElementById('btn-capture-start');
+      const ytEmbedWrap = document.getElementById('yt-embed-wrap');
+      const ytFrameBox = document.getElementById('yt-frame-box');
+      const ytIframe = document.getElementById('yt-iframe');
+      const ytCoverOverlay = document.getElementById('yt-cover-overlay');
+      const ytModeTab = document.getElementById('yt-mode-tab');
+      const ytModeEmbed = document.getElementById('yt-mode-embed');
+      const ytDirectLink = document.getElementById('yt-direct-link');
+      const ytTabHint = document.getElementById('yt-tab-hint');
+
+      const btnPlayPause = document.getElementById('btn-play-pause');
+      const iconPlay = document.getElementById('icon-play');
+      const iconPause = document.getElementById('icon-pause');
+      const labelPlayPause = document.getElementById('label-play-pause');
+      const btnRestartCue = document.getElementById('btn-restart-cue');
+      const btnNextSong = document.getElementById('btn-next-song');
+      const btnToggleHide = document.getElementById('btn-toggle-hide');
+      const labelHide = document.getElementById('label-hide');
+      const btnToggleChime = document.getElementById('btn-toggle-chime');
+      const modeRandom = document.getElementById('mode-random');
+      const modeSequential = document.getElementById('mode-sequential');
+      const selectClipDuration = document.getElementById('select-clip-duration');
+
+      const statPlayed = document.getElementById('stat-played');
+      const statRemaining = document.getElementById('stat-remaining');
+      const inputVerifyBingo = document.getElementById('input-verify-bingo');
+      const btnClearVerify = document.getElementById('btn-clear-verify');
+      const verifyResults = document.getElementById('verify-results');
+      const historyList = document.getElementById('history-list');
+
+      const songsTbody = document.getElementById('songs-tbody');
+      const formAddSong = document.getElementById('form-add-song');
+      const addTitle = document.getElementById('add-title');
+      const addArtist = document.getElementById('add-artist');
+      const addStart = document.getElementById('add-start');
+      const addYt = document.getElementById('add-yt');
+      const inputBulkMp3 = document.getElementById('input-bulk-mp3');
+      const filterAll = document.getElementById('filter-all');
+      const filterPending = document.getElementById('filter-pending');
+      const filterPlayed = document.getElementById('filter-played');
+      const inputSearchList = document.getElementById('input-search-list');
+
+      const btnOpenBulkModal = document.getElementById('btn-open-bulk-modal');
+      const modalBulk = document.getElementById('modal-bulk');
+      const btnCloseBulk = document.getElementById('btn-close-bulk');
+      const btnCancelBulk = document.getElementById('btn-cancel-bulk');
+      const btnConfirmBulk = document.getElementById('btn-confirm-bulk');
+      const textareaBulk = document.getElementById('textarea-bulk');
+      const checkReplaceList = document.getElementById('check-replace-list');
+
+      const btnRestoreBingo = document.getElementById('btn-restore-bingo');
+      const btnResetGame = document.getElementById('btn-reset-game');
+      const btnExport = document.getElementById('btn-export');
+      const inputImportJson = document.getElementById('input-import-json');
+
+      const modalConfirm = document.getElementById('modal-confirm');
+      const confirmTitle = document.getElementById('confirm-title');
+      const confirmBody = document.getElementById('confirm-body');
+      const btnConfirmNo = document.getElementById('btn-confirm-no');
+      const btnConfirmYes = document.getElementById('btn-confirm-yes');
+      const toastEl = document.getElementById('toast');
+
+      // Utility Functions
+      function uid() {
+        return 's_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function parseTimeToSec(str) {
+        const clean = String(str || '').trim();
+        if (!clean) return 0;
+        if (/^\d+$/.test(clean)) return Math.max(0, parseInt(clean, 10));
+        const parts = clean.split(':').map(p => parseInt(p, 10));
+        if (parts.some(isNaN)) return 0;
+        if (parts.length === 2) return Math.max(0, parts[0] * 60 + parts[1]);
+        if (parts.length === 3) return Math.max(0, parts[0] * 3600 + parts[1] * 60 + parts[2]);
+        return 0;
+      }
+
+      function formatSec(sec) {
+        const s = Math.max(0, Math.floor(Number(sec) || 0));
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return m + ':' + String(r).padStart(2, '0');
+      }
+
+      function extractYouTubeId(url) {
+        const s = String(url || '').trim();
+        if (!s) return '';
+        const patterns = [
+          /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/)([A-Za-z0-9_-]{11})/,
+          /^([A-Za-z0-9_-]{11})$/
+        ];
+        for (const p of patterns) {
+          const m = s.match(p);
+          if (m) return m[1];
+        }
+        return '';
+      }
+
+      function extractYouTubeStartSec(url) {
+        const s = String(url || '').trim();
+        if (!s) return null;
+        const m = s.match(/[?&](?:t|start)=([0-9hms]+)/i);
+        if (!m) return null;
+        const raw = m[1].toLowerCase();
+        if (/^\d+$/.test(raw)) return parseInt(raw, 10);
+        let total = 0;
+        const h = raw.match(/(\d+)h/);
+        const min = raw.match(/(\d+)m/);
+        const sec = raw.match(/(\d+)s/);
+        if (h) total += parseInt(h[1], 10) * 3600;
+        if (min) total += parseInt(min[1], 10) * 60;
+        if (sec) total += parseInt(sec[1], 10);
+        return total > 0 ? total : null;
+      }
+
+      function buildYouTubeWatchUrl(ytId, startSec) {
+        const s = Math.max(0, Math.floor(startSec || 0));
+        return 'https://www.youtube.com/watch?v=' + ytId + (s > 0 ? '&t=' + s + 's' : '');
+      }
+
+      function openYouTubeTab(ytId, startSec) {
+        const url = buildYouTubeWatchUrl(ytId, startSec);
+        const win = window.open(url, 'bingo_yt_player');
+        if (!win) {
+          showToast('Tu navegador bloqueó la pestaña: usa el botón «Abrir en YouTube ↗»');
+        }
+      }
+
+      function normalizeStr(str) {
+        return String(str || '')
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^a-z0-9]+/g, ' ')
+          .trim();
+      }
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.remove('hidden');
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => {
+          toastEl.classList.add('hidden');
+        }, 2600);
+      }
+
+      function openConfirm(title, body, onConfirm) {
+        confirmTitle.textContent = title;
+        confirmBody.textContent = body;
+        pendingConfirmCallback = onConfirm;
+        modalConfirm.classList.remove('hidden');
+      }
+
+      function closeConfirm() {
+        modalConfirm.classList.add('hidden');
+        pendingConfirmCallback = null;
+      }
+
+      function playChime() {
+        if (!state.chimeEnabled) return;
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          const ctx = new AudioCtx();
+          const now = ctx.currentTime;
+          [523.25, 659.25, 783.99].forEach((freq, i) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + i * 0.11);
+            gain.gain.setValueAtTime(0.001, now + i * 0.11);
+            gain.gain.exponentialRampToValueAtTime(0.14, now + i * 0.11 + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.11 + 0.35);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + i * 0.11);
+            osc.stop(now + i * 0.11 + 0.36);
+          });
+        } catch (e) {
+          // Ignore audio context restriction errors
+        }
+      }
+
+      // Persistence
+      function saveState() {
+        try {
+          const payload = {
+            songs: state.songs,
+            history: state.history,
+            playMode: state.playMode,
+            ytMode: state.ytMode,
+            clipDuration: state.clipDuration,
+            chimeEnabled: state.chimeEnabled
+          };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        } catch (e) {
+          // Storage blocked in sandboxed iframe; continue in memory
+        }
+      }
+
+      function loadInitialState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed.songs) && parsed.songs.length > 0) {
+              state.songs = parsed.songs;
+              state.history = Array.isArray(parsed.history) ? parsed.history : [];
+              state.playMode = parsed.playMode === 'sequential' ? 'sequential' : 'random';
+              state.ytMode = parsed.ytMode === 'embed' ? 'embed' : 'tab';
+              state.clipDuration = typeof parsed.clipDuration === 'number' ? parsed.clipDuration : 25;
+              state.chimeEnabled = parsed.chimeEnabled !== false;
+              return;
+            }
+          }
+        } catch (e) {
+          // Fallback to default songs
+        }
+        state.songs = DEFAULT_BINGO_SONGS.map(s => ({
+          id: uid(),
+          title: s.title,
+          artist: s.artist,
+          startSec: 0,
+          ytUrl: ''
+        }));
+        state.history = [];
+      }
+
+      // Playback Engine
+      function getSongById(id) {
+        return state.songs.find(s => s.id === id) || null;
+      }
+
+      function getHistoryEntry(songId) {
+        return state.history.find(h => h.songId === songId) || null;
+      }
+
+      function stopClipTimer() {
+        if (clipTimerInterval) {
+          clearInterval(clipTimerInterval);
+          clipTimerInterval = null;
+        }
+      }
+
+      function startClipTimer() {
+        stopClipTimer();
+        clipTimerInterval = setInterval(() => {
+          if (!state.isPlaying) return;
+          clipElapsedSec += 0.25;
+          updateTimerDisplay();
+          if (state.clipDuration > 0 && clipElapsedSec >= state.clipDuration) {
+            pausePlayback(true);
+            playChime();
+            showToast('Fin del fragmento (' + state.clipDuration + ' s)');
+          }
+        }, 250);
+      }
+
+      function updateTimerDisplay() {
+        const s = Math.floor(clipElapsedSec);
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        nowClipElapsed.textContent = String(m).padStart(2, '0') + ':' + String(r).padStart(2, '0');
+        nowClipLimit.textContent = state.clipDuration > 0 ? ' / ' + formatSec(state.clipDuration) : '';
+      }
+
+      function loadAndPlaySong(songId, recordInHistory) {
+        const song = getSongById(songId);
+        if (!song) return;
+
+        // Stop previous
+        stopClipTimer();
+        audioEl.pause();
+        ytIframe.src = 'about:blank';
+
+        state.currentSongId = song.id;
+        state.tempRevealed = false;
+        clipElapsedSec = 0;
+
+        // Record in history if requested and not already recorded
+        if (recordInHistory && !getHistoryEntry(song.id)) {
+          const now = new Date();
+          const hh = String(now.getHours()).padStart(2, '0');
+          const mm = String(now.getMinutes()).padStart(2, '0');
+          state.history.push({
+            songId: song.id,
+            order: state.history.length + 1,
+            timestamp: hh + ':' + mm
+          });
+          saveState();
+        }
+
+        const localAudio = localAudioMap.get(song.id);
+        const ytId = extractYouTubeId(song.ytUrl);
+
+        if (localAudio) {
+          audioEl.src = localAudio.url;
+          audioEl.currentTime = song.startSec || 0;
+          audioEl.play().then(() => {
+            state.isPlaying = true;
+            startClipTimer();
+            renderPlayer();
+          }).catch(() => {
+            state.isPlaying = false;
+            renderPlayer();
+          });
+        } else if (ytId) {
+          const startParam = Math.max(0, Math.floor(song.startSec || 0));
+          if (state.ytMode === 'tab') {
+            ytIframe.src = 'about:blank';
+            openYouTubeTab(ytId, startParam);
+          } else {
+            ytIframe.src = 'https://www.youtube-nocookie.com/embed/' + ytId + '?start=' + startParam + '&autoplay=1&rel=0';
+          }
+          state.isPlaying = true;
+          startClipTimer();
+        } else {
+          // Manual / Spotify companion mode with clip timer
+          state.isPlaying = true;
+          startClipTimer();
+        }
+
+        renderAll();
+      }
+
+      function pausePlayback(finishedClip) {
+        state.isPlaying = false;
+        stopClipTimer();
+        const song = getSongById(state.currentSongId);
+        if (song && localAudioMap.has(song.id)) {
+          audioEl.pause();
+        } else if (song && extractYouTubeId(song.ytUrl)) {
+          // Stop YouTube iframe cleanly
+          ytIframe.src = 'about:blank';
+        }
+        renderPlayer();
+        if (finishedClip) {
+          badgeStatus.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-500"></span>Fragmento finalizado';
+          badgeStatus.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700';
+        }
+      }
+
+      function resumePlayback() {
+        const song = getSongById(state.currentSongId);
+        if (!song) {
+          pickNextSong();
+          return;
+        }
+        if (state.clipDuration > 0 && clipElapsedSec >= state.clipDuration) {
+          clipElapsedSec = 0;
+        }
+        const localAudio = localAudioMap.get(song.id);
+        const ytId = extractYouTubeId(song.ytUrl);
+
+        if (localAudio) {
+          if (clipElapsedSec === 0) {
+            audioEl.currentTime = song.startSec || 0;
+          }
+          audioEl.play().then(() => {
+            state.isPlaying = true;
+            startClipTimer();
+            renderPlayer();
+          }).catch(() => {
+            showToast('No se pudo reproducir el archivo de audio.');
+          });
+        } else if (ytId) {
+          const startParam = Math.max(0, Math.floor((song.startSec || 0) + clipElapsedSec));
+          if (state.ytMode === 'tab') {
+            ytIframe.src = 'about:blank';
+            openYouTubeTab(ytId, startParam);
+          } else {
+            ytIframe.src = 'https://www.youtube-nocookie.com/embed/' + ytId + '?start=' + startParam + '&autoplay=1&rel=0';
+          }
+          state.isPlaying = true;
+          startClipTimer();
+          renderPlayer();
+        } else {
+          state.isPlaying = true;
+          startClipTimer();
+          renderPlayer();
+        }
+      }
+
+      function restartFromCue() {
+        const song = getSongById(state.currentSongId);
+        if (!song) {
+          showToast('Primero selecciona o sortea una canción.');
+          return;
+        }
+        loadAndPlaySong(song.id, false);
+        showToast('Reiniciado en ' + formatSec(song.startSec));
+      }
+
+      function pickNextSong() {
+        const playedSet = new Set(state.history.map(h => h.songId));
+        const pending = state.songs.filter(s => !playedSet.has(s.id));
+        if (pending.length === 0) {
+          pausePlayback(false);
+          showToast('¡Ya salieron todas las canciones de la lista!');
+          return;
+        }
+        let chosen;
+        if (state.playMode === 'random') {
+          chosen = pending[Math.floor(Math.random() * pending.length)];
+        } else {
+          chosen = pending[0];
+        }
+        loadAndPlaySong(chosen.id, true);
+      }
+
+      // Render Functions
+      function renderPlayer() {
+        const song = getSongById(state.currentSongId);
+        const hist = song ? getHistoryEntry(song.id) : null;
+
+        // Mode & settings UI
+        selectClipDuration.value = String(state.clipDuration);
+        btnToggleChime.textContent = 'Timbre: ' + (state.chimeEnabled ? 'ON' : 'OFF');
+        labelHide.textContent = state.hideTitle ? 'Mostrar título' : 'Ocultar título';
+
+        if (state.playMode === 'random') {
+          modeRandom.className = 'px-3 py-1 rounded-md font-semibold bg-white text-[#4f7be6] shadow-sm transition';
+          modeSequential.className = 'px-3 py-1 rounded-md font-semibold text-slate-600 hover:text-slate-900 transition';
+        } else {
+          modeSequential.className = 'px-3 py-1 rounded-md font-semibold bg-white text-[#4f7be6] shadow-sm transition';
+          modeRandom.className = 'px-3 py-1 rounded-md font-semibold text-slate-600 hover:text-slate-900 transition';
+        }
+
+        if (!song) {
+          nowOrder.textContent = 'Turno actual';
+          nowTitle.textContent = 'Presiona «Siguiente canción»';
+          nowArtist.textContent = state.songs.length + ' canciones listas en tu playlist';
+          nowStartTime.textContent = '0:00';
+          nowSecretWrap.classList.remove('blur-secret');
+          btnRevealTemp.classList.add('hidden');
+          localAudioControls.classList.add('hidden');
+          ytEmbedWrap.classList.add('hidden');
+          badgeSource.classList.add('hidden');
+          badgeStatus.innerHTML = '<span class="w-2 h-2 rounded-full bg-slate-400"></span>Listo para empezar';
+          badgeStatus.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600';
+        } else {
+          nowOrder.textContent = hist ? 'Canción #' + hist.order + ' de ' + state.songs.length : 'Vista previa';
+          nowTitle.textContent = song.title;
+          nowArtist.textContent = song.artist || 'Sin artista especificado';
+          nowStartTime.textContent = formatSec(song.startSec);
+
+          const shouldBlur = state.hideTitle && !state.tempRevealed;
+          nowSecretWrap.classList.toggle('blur-secret', shouldBlur);
+          btnRevealTemp.classList.toggle('hidden', !shouldBlur);
+          ytCoverOverlay.classList.toggle('hidden', !shouldBlur);
+
+          const localAudio = localAudioMap.get(song.id);
+          const ytId = extractYouTubeId(song.ytUrl);
+
+          badgeSource.classList.remove('hidden');
+          if (localAudio) {
+            badgeSource.textContent = 'Audio local (MP3)';
+            badgeSource.className = 'px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700';
+            localAudioControls.classList.remove('hidden');
+            ytEmbedWrap.classList.add('hidden');
+            audioFileName.textContent = localAudio.name;
+          } else if (ytId) {
+            badgeSource.textContent = state.ytMode === 'tab' ? 'YouTube (pestaña)' : 'YouTube (incrustado)';
+            badgeSource.className = 'px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700';
+            localAudioControls.classList.add('hidden');
+            ytEmbedWrap.classList.remove('hidden');
+            ytDirectLink.href = buildYouTubeWatchUrl(ytId, song.startSec);
+            if (state.ytMode === 'tab') {
+              ytModeTab.className = 'px-2.5 py-1 rounded-md font-semibold bg-rose-600 text-white transition';
+              ytModeEmbed.className = 'px-2.5 py-1 rounded-md font-semibold text-slate-600 hover:text-slate-900 transition';
+              ytTabHint.classList.remove('hidden');
+              ytFrameBox.classList.add('hidden');
+            } else {
+              ytModeEmbed.className = 'px-2.5 py-1 rounded-md font-semibold bg-rose-600 text-white transition';
+              ytModeTab.className = 'px-2.5 py-1 rounded-md font-semibold text-slate-600 hover:text-slate-900 transition';
+              ytTabHint.classList.add('hidden');
+              ytFrameBox.classList.remove('hidden');
+            }
+          } else {
+            badgeSource.textContent = 'Modo control manual / Spotify';
+            badgeSource.className = 'px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700';
+            localAudioControls.classList.add('hidden');
+            ytEmbedWrap.classList.add('hidden');
+          }
+
+          if (state.isPlaying) {
+            badgeStatus.innerHTML = '<span class="w-2 h-2 rounded-full bg-[#4f7be6] animate-ping"></span>Reproduciendo';
+            badgeStatus.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#eef3ff] text-[#4f7be6]';
+          } else {
+            badgeStatus.innerHTML = '<span class="w-2 h-2 rounded-full bg-slate-400"></span>En pausa';
+            badgeStatus.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600';
+          }
+        }
+
+        // Play/Pause button
+        if (state.isPlaying) {
+          iconPlay.classList.add('hidden');
+          iconPause.classList.remove('hidden');
+          labelPlayPause.textContent = 'Pausar';
+          btnPlayPause.classList.add('playing-pulse');
+        } else {
+          iconPlay.classList.remove('hidden');
+          iconPause.classList.add('hidden');
+          labelPlayPause.textContent = 'Reproducir';
+          btnPlayPause.classList.remove('playing-pulse');
+        }
+
+        updateTimerDisplay();
+      }
+
+      function renderHistory() {
+        const playedCount = state.history.length;
+        const remainingCount = Math.max(0, state.songs.length - playedCount);
+        statPlayed.textContent = playedCount + (playedCount === 1 ? ' salida' : ' salidas');
+        statRemaining.textContent = remainingCount + (remainingCount === 1 ? ' falta' : ' faltan');
+
+        if (state.history.length === 0) {
+          historyList.innerHTML =
+            '<div class="h-full flex flex-col items-center justify-center text-center p-6 text-slate-400">' +
+              '<svg class="w-10 h-10 mb-2 opacity-60" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">' +
+                '<path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>' +
+              '</svg>' +
+              '<p class="text-sm font-semibold text-slate-500">Aún no ha salido ninguna canción</p>' +
+              '<p class="text-xs mt-1">Al presionar «Siguiente canción», quedará registrada aquí en orden.</p>' +
+            '</div>';
+          return;
+        }
+
+        const reversed = [...state.history].reverse();
+        historyList.innerHTML = reversed.map(item => {
+          const song = getSongById(item.songId);
+          if (!song) return '';
+          const isCurrent = song.id === state.currentSongId;
+          return (
+            '<div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border ' +
+            (isCurrent ? 'bg-[#eef3ff] border-[#c7d7fb]' : 'bg-slate-50/70 border-slate-100') + '">' +
+              '<div class="flex items-center gap-2.5 min-w-0">' +
+                '<span class="w-7 h-7 shrink-0 rounded-lg bg-[#4f7be6] text-white text-xs font-extrabold flex items-center justify-center">#' + item.order + '</span>' +
+                '<div class="min-w-0">' +
+                  '<div class="text-sm font-bold text-slate-900 truncate">' + escapeHtml(song.title) + '</div>' +
+                  '<div class="text-xs text-slate-500 truncate">' + escapeHtml(song.artist || 'Sin artista') + ' · ' + item.timestamp + '</div>' +
+                '</div>' +
+              '</div>' +
+              '<div class="flex items-center gap-1 shrink-0">' +
+                '<button type="button" data-action="replay" data-id="' + song.id + '" title="Volver a reproducir" class="p-1.5 text-slate-500 hover:text-[#4f7be6] hover:bg-white rounded-lg transition">' +
+                  '<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>' +
+                '</button>' +
+                '<button type="button" data-action="unmark" data-id="' + song.id + '" title="Quitar del registro" class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-white rounded-lg transition">' +
+                  '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>' +
+                '</button>' +
+              '</div>' +
+            '</div>'
+          );
+        }).join('');
+      }
+
+      function renderVerifyResults() {
+        const q = normalizeStr(state.verifyQuery);
+        btnClearVerify.classList.toggle('hidden', !q);
+        if (!q) {
+          verifyResults.classList.add('hidden');
+          verifyResults.innerHTML = '';
+          return;
+        }
+        const matches = state.songs.filter(s =>
+          normalizeStr(s.title + ' ' + s.artist).includes(q)
+        );
+        verifyResults.classList.remove('hidden');
+        if (matches.length === 0) {
+          verifyResults.innerHTML = '<div class="p-3 text-xs text-slate-500 text-center">No se encontraron canciones con ese nombre.</div>';
+          return;
+        }
+        verifyResults.innerHTML = matches.slice(0, 8).map(s => {
+          const hist = getHistoryEntry(s.id);
+          return (
+            '<div class="px-3 py-2 flex items-center justify-between gap-2 text-xs">' +
+              '<div class="min-w-0">' +
+                '<div class="font-bold text-slate-900 truncate">' + escapeHtml(s.title) + '</div>' +
+                '<div class="text-slate-500 truncate">' + escapeHtml(s.artist || 'Sin artista') + '</div>' +
+              '</div>' +
+              (hist
+                ? '<span class="shrink-0 px-2 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-800">✓ YA SALIÓ (#' + hist.order + ')</span>'
+                : '<span class="shrink-0 px-2 py-0.5 rounded-full font-semibold bg-slate-100 text-slate-500">PENDIENTE</span>') +
+            '</div>'
+          );
+        }).join('');
+      }
+
+      function renderSongsTable() {
+        // Update filter buttons
+        const activeCls = 'px-3 py-1.5 rounded-lg bg-white text-slate-900 shadow-sm transition';
+        const idleCls = 'px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition';
+        filterAll.className = state.filter === 'all' ? activeCls : idleCls;
+        filterPending.className = state.filter === 'pending' ? activeCls : idleCls;
+        filterPlayed.className = state.filter === 'played' ? activeCls : idleCls;
+
+        const q = normalizeStr(state.searchQuery);
+        const filtered = state.songs.filter(song => {
+          const hist = getHistoryEntry(song.id);
+          if (state.filter === 'pending' && hist) return false;
+          if (state.filter === 'played' && !hist) return false;
+          if (q && !normalizeStr(song.title + ' ' + song.artist).includes(q)) return false;
+          return true;
+        });
+
+        if (filtered.length === 0) {
+          songsTbody.innerHTML =
+            '<tr><td colspan="6" class="py-8 text-center text-sm text-slate-400">No hay canciones que coincidan con este filtro.</td></tr>';
+          return;
+        }
+
+        songsTbody.innerHTML = filtered.map((song, idx) => {
+          const hist = getHistoryEntry(song.id);
+          const localAudio = localAudioMap.get(song.id);
+          const ytId = extractYouTubeId(song.ytUrl);
+          const isCurrent = song.id === state.currentSongId;
+
+          return (
+            '<tr class="' + (isCurrent ? 'bg-[#f3f7ff]' : 'hover:bg-slate-50/80') + ' transition">' +
+              '<td class="py-2.5 px-3 text-center text-xs font-semibold text-slate-400">' + (idx + 1) + '</td>' +
+              '<td class="py-2.5 px-3">' +
+                '<div class="font-bold text-slate-900">' + escapeHtml(song.title) + '</div>' +
+                '<div class="text-xs text-slate-500">' + escapeHtml(song.artist || 'Sin artista') + '</div>' +
+              '</td>' +
+              '<td class="py-2.5 px-3">' +
+                '<div class="flex items-center gap-1">' +
+                  '<button type="button" data-action="nudge-minus" data-id="' + song.id + '" class="w-6 h-7 rounded bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-600" title="-5 segundos">-</button>' +
+                  '<input type="text" data-action="edit-start" data-id="' + song.id + '" value="' + formatSec(song.startSec) + '" class="w-14 px-1.5 py-1 text-center text-xs font-mono font-semibold rounded border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#4f7be6]">' +
+                  '<button type="button" data-action="nudge-plus" data-id="' + song.id + '" class="w-6 h-7 rounded bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-600" title="+5 segundos">+</button>' +
+                '</div>' +
+              '</td>' +
+              '<td class="py-2.5 px-3">' +
+                '<div class="flex items-center gap-1.5">' +
+                  '<label class="shrink-0 px-2 py-1 text-xs font-semibold rounded-lg border cursor-pointer transition ' +
+                    (localAudio ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50') +
+                    '" title="' + (localAudio ? escapeHtml(localAudio.name) : 'Adjuntar archivo MP3/audio') + '">' +
+                    (localAudio ? 'MP3 ✓' : 'MP3') +
+                    '<input type="file" accept="audio/*" data-action="upload-mp3" data-id="' + song.id + '" class="hidden">' +
+                  '</label>' +
+                  '<input type="text" data-action="edit-yt" data-id="' + song.id + '" value="' + escapeHtml(song.ytUrl || '') + '" placeholder="Link YouTube..." class="w-full min-w-[100px] px-2 py-1 text-xs rounded-lg border ' +
+                    (ytId ? 'border-rose-200 bg-rose-50/40' : 'border-slate-200 bg-white') +
+                    ' focus:outline-none focus:ring-2 focus:ring-[#4f7be6]">' +
+                  '<button type="button" data-action="search-yt" data-id="' + song.id + '" title="Buscar esta canción en YouTube" class="shrink-0 px-2 py-1 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 text-slate-500 transition">YT 🔍</button>' +
+                '</div>' +
+              '</td>' +
+              '<td class="py-2.5 px-3 text-center">' +
+                (hist
+                  ? '<span class="inline-flex px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">Salió #' + hist.order + '</span>'
+                  : '<span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-500">Pendiente</span>') +
+              '</td>' +
+              '<td class="py-2.5 px-3 text-right whitespace-nowrap">' +
+                '<button type="button" data-action="play-now" data-id="' + song.id + '" title="Reproducir ahora y registrar" class="p-1.5 text-[#4f7be6] hover:bg-[#eef3ff] rounded-lg transition mr-1">' +
+                  '<svg class="w-4 h-4 inline" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>' +
+                '</button>' +
+                '<button type="button" data-action="delete" data-id="' + song.id + '" title="Eliminar canción" class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition">' +
+                  '<svg class="w-4 h-4 inline" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>' +
+                '</button>' +
+              '</td>' +
+            '</tr>'
+          );
+        }).join('');
+      }
+
+      function renderAll() {
+        renderPlayer();
+        renderHistory();
+        renderVerifyResults();
+        renderSongsTable();
+      }
+
+      // Event Listeners: Player Controls
+      btnPlayPause.addEventListener('click', () => {
+        if (state.isPlaying) {
+          pausePlayback(false);
+        } else {
+          resumePlayback();
+        }
+      });
+
+      btnRestartCue.addEventListener('click', restartFromCue);
+      btnNextSong.addEventListener('click', pickNextSong);
+
+      btnToggleHide.addEventListener('click', () => {
+        state.hideTitle = !state.hideTitle;
+        state.tempRevealed = false;
+        renderPlayer();
+      });
+
+      btnRevealTemp.addEventListener('click', () => {
+        state.tempRevealed = true;
+        renderPlayer();
+      });
+
+      btnToggleChime.addEventListener('click', () => {
+        state.chimeEnabled = !state.chimeEnabled;
+        saveState();
+        renderPlayer();
+      });
+
+      modeRandom.addEventListener('click', () => {
+        state.playMode = 'random';
+        saveState();
+        renderPlayer();
+      });
+
+      modeSequential.addEventListener('click', () => {
+        state.playMode = 'sequential';
+        saveState();
+        renderPlayer();
+      });
+
+      ytModeTab.addEventListener('click', () => {
+        state.ytMode = 'tab';
+        ytIframe.src = 'about:blank';
+        saveState();
+        renderPlayer();
+        showToast('Modo YouTube: pestaña reutilizable (sin Error 153)');
+      });
+
+      ytModeEmbed.addEventListener('click', () => {
+        state.ytMode = 'embed';
+        saveState();
+        renderPlayer();
+        const song = getSongById(state.currentSongId);
+        if (song && state.isPlaying && extractYouTubeId(song.ytUrl)) {
+          loadAndPlaySong(song.id, false);
+        }
+      });
+
+      selectClipDuration.addEventListener('change', (e) => {
+        state.clipDuration = parseInt(e.target.value, 10) || 0;
+        saveState();
+        renderPlayer();
+      });
+
+      // Native audio scrubber events
+      audioEl.addEventListener('loadedmetadata', () => {
+        audioScrubber.max = audioEl.duration || 100;
+        audioDurTime.textContent = formatSec(audioEl.duration || 0);
+      });
+
+      audioEl.addEventListener('timeupdate', () => {
+        if (!isNaN(audioEl.duration)) {
+          audioScrubber.max = audioEl.duration;
+          audioScrubber.value = audioEl.currentTime;
+          audioCurTime.textContent = formatSec(audioEl.currentTime);
+          audioDurTime.textContent = formatSec(audioEl.duration);
+        }
+      });
+
+      audioEl.addEventListener('ended', () => {
+        pausePlayback(true);
+      });
+
+      audioScrubber.addEventListener('input', () => {
+        audioEl.currentTime = parseFloat(audioScrubber.value) || 0;
+      });
+
+      btnCaptureStart.addEventListener('click', () => {
+        const song = getSongById(state.currentSongId);
+        if (!song) return;
+        song.startSec = Math.floor(audioEl.currentTime || 0);
+        saveState();
+        renderAll();
+        showToast('Inicio de «' + song.title + '» fijado en ' + formatSec(song.startSec));
+      });
+
+      // History Delegation & Bingo Verifier
+      historyList.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const id = btn.dataset.id;
+        const action = btn.dataset.action;
+        if (action === 'replay') {
+          loadAndPlaySong(id, false);
+        } else if (action === 'unmark') {
+          state.history = state.history.filter(h => h.songId !== id);
+          state.history.forEach((h, i) => { h.order = i + 1; });
+          saveState();
+          renderAll();
+          showToast('Canción devuelta a pendientes');
+        }
+      });
+
+      inputVerifyBingo.addEventListener('input', (e) => {
+        state.verifyQuery = e.target.value;
+        renderVerifyResults();
+      });
+
+      btnClearVerify.addEventListener('click', () => {
+        state.verifyQuery = '';
+        inputVerifyBingo.value = '';
+        renderVerifyResults();
+      });
+
+      // Add Single Song Form
+      formAddSong.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = addTitle.value.trim();
+        if (!title) return;
+        const ytRaw = addYt.value.trim();
+        let parsedStart = parseTimeToSec(addStart.value);
+        if (parsedStart === 0 && ytRaw) {
+          const fromYt = extractYouTubeStartSec(ytRaw);
+          if (fromYt !== null) parsedStart = fromYt;
+        }
+        state.songs.push({
+          id: uid(),
+          title: title,
+          artist: addArtist.value.trim(),
+          startSec: parsedStart,
+          ytUrl: ytRaw
+        });
+        addTitle.value = '';
+        addArtist.value = '';
+        addStart.value = '0:00';
+        addYt.value = '';
+        saveState();
+        renderAll();
+        showToast('Canción agregada: ' + title);
+      });
+
+      // Songs Table Delegation
+      songsTbody.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const id = btn.dataset.id;
+        const action = btn.dataset.action;
+        const song = getSongById(id);
+        if (!song) return;
+
+        if (action === 'play-now') {
+          loadAndPlaySong(id, true);
+        } else if (action === 'search-yt') {
+          const q = encodeURIComponent((song.title + ' ' + (song.artist || '')).trim());
+          window.open('https://www.youtube.com/results?search_query=' + q, '_blank', 'noopener');
+        } else if (action === 'nudge-minus') {
+          song.startSec = Math.max(0, (song.startSec || 0) - 5);
+          saveState();
+          renderAll();
+        } else if (action === 'nudge-plus') {
+          song.startSec = (song.startSec || 0) + 5;
+          saveState();
+          renderAll();
+        } else if (action === 'delete') {
+          if (state.currentSongId === id) {
+            pausePlayback(false);
+            state.currentSongId = null;
+          }
+          state.songs = state.songs.filter(s => s.id !== id);
+          state.history = state.history.filter(h => h.songId !== id);
+          state.history.forEach((h, i) => { h.order = i + 1; });
+          localAudioMap.delete(id);
+          saveState();
+          renderAll();
+          showToast('Canción eliminada');
+        }
+      });
+
+      songsTbody.addEventListener('change', (e) => {
+        const el = e.target;
+        const action = el.dataset.action;
+        const id = el.dataset.id;
+        const song = getSongById(id);
+        if (!song) return;
+
+        if (action === 'edit-start') {
+          song.startSec = parseTimeToSec(el.value);
+          el.value = formatSec(song.startSec);
+          saveState();
+          if (state.currentSongId === id) renderPlayer();
+        } else if (action === 'edit-yt') {
+          song.ytUrl = el.value.trim();
+          const ytStart = extractYouTubeStartSec(song.ytUrl);
+          if (ytStart !== null && (!song.startSec || song.startSec === 0)) {
+            song.startSec = ytStart;
+            showToast('Inicio detectado del enlace: ' + formatSec(ytStart));
+          }
+          saveState();
+          renderSongsTable();
+          if (state.currentSongId === id) renderPlayer();
+        } else if (action === 'upload-mp3' && el.files && el.files[0]) {
+          const file = el.files[0];
+          const prev = localAudioMap.get(id);
+          if (prev) URL.revokeObjectURL(prev.url);
+          localAudioMap.set(id, { url: URL.createObjectURL(file), name: file.name });
+          renderAll();
+          showToast('Audio cargado para «' + song.title + '»');
+        }
+      });
+
+      // Bulk MP3 Upload & Auto-Match
+      inputBulkMp3.addEventListener('change', (e) => {
+        const files = Array.from(e.target.files || []);
+        if (files.length === 0) return;
+        let matched = 0;
+        let created = 0;
+
+        files.forEach(file => {
+          const baseName = file.name.replace(/\.[^/.]+$/, '');
+          const normFile = normalizeStr(baseName);
+          let target = state.songs.find(s => {
+            const nt = normalizeStr(s.title);
+            return nt && (normFile.includes(nt) || nt.includes(normFile));
+          });
+          if (target) {
+            const prev = localAudioMap.get(target.id);
+            if (prev) URL.revokeObjectURL(prev.url);
+            localAudioMap.set(target.id, { url: URL.createObjectURL(file), name: file.name });
+            matched++;
+          } else {
+            const parts = baseName.split(' - ');
+            const newSong = {
+              id: uid(),
+              title: (parts[0] || baseName).trim(),
+              artist: parts.length > 1 ? parts.slice(1).join(' - ').trim() : '',
+              startSec: 0,
+              ytUrl: ''
+            };
+            state.songs.push(newSong);
+            localAudioMap.set(newSong.id, { url: URL.createObjectURL(file), name: file.name });
+            created++;
+          }
+        });
+
+        inputBulkMp3.value = '';
+        saveState();
+        renderAll();
+        showToast('MP3 cargados: ' + matched + ' emparejados, ' + created + ' nuevos');
+      });
+
+      // Filters & Search
+      filterAll.addEventListener('click', () => { state.filter = 'all'; renderSongsTable(); });
+      filterPending.addEventListener('click', () => { state.filter = 'pending'; renderSongsTable(); });
+      filterPlayed.addEventListener('click', () => { state.filter = 'played'; renderSongsTable(); });
+      inputSearchList.addEventListener('input', (e) => {
+        state.searchQuery = e.target.value;
+        renderSongsTable();
+      });
+
+      // Bulk Paste Modal
+      function closeBulkModal() { modalBulk.classList.add('hidden'); }
+      btnOpenBulkModal.addEventListener('click', () => {
+        textareaBulk.value = '';
+        checkReplaceList.checked = false;
+        modalBulk.classList.remove('hidden');
+        textareaBulk.focus();
+      });
+      btnCloseBulk.addEventListener('click', closeBulkModal);
+      btnCancelBulk.addEventListener('click', closeBulkModal);
+
+      btnConfirmBulk.addEventListener('click', () => {
+        const lines = textareaBulk.value.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        if (lines.length === 0) {
+          closeBulkModal();
+          return;
+        }
+        const parsed = lines.map(line => {
+          const cols = line.split('|').map(c => c.trim());
+          const mainPart = cols[0] || '';
+          const dashIdx = mainPart.indexOf(' - ');
+          let title = mainPart;
+          let artist = '';
+          if (dashIdx !== -1) {
+            title = mainPart.slice(0, dashIdx).trim();
+            artist = mainPart.slice(dashIdx + 3).trim();
+          }
+          const startSec = cols[1] ? parseTimeToSec(cols[1]) : 0;
+          const ytUrl = cols[2] || '';
+          return { id: uid(), title, artist, startSec, ytUrl };
+        }).filter(s => s.title);
+
+        if (checkReplaceList.checked) {
+          pausePlayback(false);
+          state.songs = parsed;
+          state.history = [];
+          state.currentSongId = null;
+          localAudioMap.clear();
+        } else {
+          state.songs = state.songs.concat(parsed);
+        }
+        saveState();
+        closeBulkModal();
+        renderAll();
+        showToast('Se agregaron ' + parsed.length + ' canciones');
+      });
+
+      // Reset Game & Restore Default 47 Songs
+      btnResetGame.addEventListener('click', () => {
+        openConfirm(
+          '¿Reiniciar la partida?',
+          'Se limpiará el historial de canciones reproducidas, pero conservarás tu lista, los tiempos de inicio y los archivos/enlaces cargados.',
+          () => {
+            pausePlayback(false);
+            state.history = [];
+            state.currentSongId = null;
+            clipElapsedSec = 0;
+            saveState();
+            renderAll();
+            showToast('Partida reiniciada');
+          }
+        );
+      });
+
+      btnRestoreBingo.addEventListener('click', () => {
+        openConfirm(
+          '¿Restaurar las 47 canciones del bingo?',
+          'Se reemplazará la lista actual por las 47 canciones originales de tus cartones y se reiniciará el historial.',
+          () => {
+            pausePlayback(false);
+            state.songs = DEFAULT_BINGO_SONGS.map(s => ({
+              id: uid(),
+              title: s.title,
+              artist: s.artist,
+              startSec: 0,
+              ytUrl: ''
+            }));
+            state.history = [];
+            state.currentSongId = null;
+            localAudioMap.clear();
+            saveState();
+            renderAll();
+            showToast('Lista de 47 canciones restaurada');
+          }
+        );
+      });
+
+      // Export & Import JSON
+      btnExport.addEventListener('click', () => {
+        const data = JSON.stringify({
+          songs: state.songs,
+          history: state.history,
+          playMode: state.playMode,
+          clipDuration: state.clipDuration
+        }, null, 2);
+        const blob = new Blob([data], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'bingo_musical_config.json';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('Configuración exportada en JSON');
+      });
+
+      inputImportJson.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(reader.result);
+            if (!Array.isArray(parsed.songs)) throw new Error('Formato inválido');
+            pausePlayback(false);
+            state.songs = parsed.songs.map(s => ({
+              id: s.id || uid(),
+              title: String(s.title || 'Sin título'),
+              artist: String(s.artist || ''),
+              startSec: Number(s.startSec) || 0,
+              ytUrl: String(s.ytUrl || '')
+            }));
+            state.history = Array.isArray(parsed.history) ? parsed.history : [];
+            state.currentSongId = null;
+            saveState();
+            renderAll();
+            showToast('Configuración importada (' + state.songs.length + ' canciones)');
+          } catch (err) {
+            showToast('El archivo JSON no es válido');
+          }
+        };
+        reader.readAsText(file);
+        inputImportJson.value = '';
+      });
+
+      // Confirm Modal buttons
+      btnConfirmNo.addEventListener('click', closeConfirm);
+      btnConfirmYes.addEventListener('click', () => {
+        const cb = pendingConfirmCallback;
+        closeConfirm();
+        if (cb) cb();
+      });
+
+      // Keyboard Shortcuts
+      document.addEventListener('keydown', (e) => {
+        const tag = (e.target && e.target.tagName || '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+        if (e.code === 'Space') {
+          e.preventDefault();
+          if (state.isPlaying) pausePlayback(false);
+          else resumePlayback();
+        } else if (e.key === 'ArrowRight' || e.key === 'n' || e.key === 'N') {
+          e.preventDefault();
+          pickNextSong();
+        } else if (e.key === 'r' || e.key === 'R') {
+          e.preventDefault();
+          restartFromCue();
+        }
+      });
+
+      // Initialize
+      loadInitialState();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
